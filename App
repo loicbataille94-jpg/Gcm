@@ -1,0 +1,483 @@
+import React, { useState, useEffect } from 'react';
+import { Camera, Plus, Wallet, Bell, Lock, Unlock, CreditCard, Edit2, Trash2, Save, X, Image, QrCode, Sun, Cloud, Smartphone, Download, Upload, Settings, AlertCircle, CheckCircle } from 'lucide-react';
+
+const GiftCardWallet = () => {
+  const [isUnlocked, setIsUnlocked] = useState(false);
+  const [screen, setScreen] = useState('home');
+  const [selectedCard, setSelectedCard] = useState(null);
+  const [showAccountPrompt, setShowAccountPrompt] = useState(false);
+  const [accountMode, setAccountMode] = useState(null);
+  const [showSettings, setShowSettings] = useState(false);
+  const [notification, setNotification] = useState(null);
+  const [cards, setCards] = useState([
+    { 
+      id: 1, 
+      name: 'Amazon', 
+      balance: 50.00, 
+      barcodes: [{ type: 'barcode', code: '123456789012' }],
+      expiry: '2025-12-31', 
+      reminderDays: 30,
+      photo: null,
+      notes: ''
+    },
+    { 
+      id: 2, 
+      name: 'Best Buy', 
+      balance: 125.50, 
+      barcodes: [
+        { type: 'barcode', code: '987654321098' },
+        { type: 'qr', code: 'QR987654321098' }
+      ],
+      expiry: '2026-06-15', 
+      reminderDays: 'smart',
+      photo: null,
+      notes: 'Birthday gift'
+    },
+  ]);
+  const [editingBalance, setEditingBalance] = useState(false);
+  const [newBalance, setNewBalance] = useState('');
+  const [scanningCard, setScanningCard] = useState(false);
+  const [scanMode, setScanMode] = useState('barcode');
+  const [newCardData, setNewCardData] = useState({ 
+    name: '', 
+    barcodes: [], 
+    balance: '', 
+    expiry: '', 
+    reminderDays: 'smart',
+    photo: null,
+    notes: ''
+  });
+  const [activeBarcodeIndex, setActiveBarcodeIndex] = useState(0);
+  const [brightnessBoost, setBrightnessBoost] = useState(false);
+
+  const retailers = ['Amazon', 'Apple', 'Best Buy', 'Starbucks', 'Target', 'Walmart'];
+
+  useEffect(() => {
+    const stored = localStorage.getItem('giftCards');
+    if (stored) {
+      try {
+        setCards(JSON.parse(stored));
+      } catch (e) {
+        console.error('Failed to load');
+      }
+    }
+    const mode = localStorage.getItem('accountMode');
+    if (mode) setAccountMode(mode);
+  }, []);
+
+  useEffect(() => {
+    if (cards.length > 0) {
+      localStorage.setItem('giftCards', JSON.stringify(cards));
+    }
+  }, [cards]);
+
+  const showNotification = (message, type = 'success') => {
+    setNotification({ message, type });
+    setTimeout(() => setNotification(null), 3000);
+  };
+
+  const unlock = () => {
+    if (accountMode === null) {
+      setShowAccountPrompt(true);
+    } else {
+      setIsUnlocked(true);
+    }
+  };
+
+  const selectAccountMode = (mode) => {
+    setAccountMode(mode);
+    localStorage.setItem('accountMode', mode);
+    setShowAccountPrompt(false);
+    setIsUnlocked(true);
+    showNotification(`${mode === 'cloud' ? 'Cloud Sync' : 'Local Storage'} enabled!`);
+  };
+
+  const handleCardClick = (card) => {
+    setSelectedCard(card);
+    setActiveBarcodeIndex(0);
+    setScreen('detail');
+  };
+
+  const handleSaveBalance = () => {
+    const updated = cards.map(c => c.id === selectedCard.id ? { ...c, balance: parseFloat(newBalance) } : c);
+    setCards(updated);
+    setSelectedCard({ ...selectedCard, balance: parseFloat(newBalance) });
+    setEditingBalance(false);
+    setNewBalance('');
+    showNotification('Balance updated!');
+  };
+
+  const handleDeleteCard = () => {
+    if (window.confirm(`Delete ${selectedCard.name} card?`)) {
+      setCards(cards.filter(c => c.id !== selectedCard.id));
+      setScreen('home');
+      setSelectedCard(null);
+      showNotification('Card deleted', 'error');
+    }
+  };
+
+  const handleSaveCard = () => {
+    const newCard = {
+      id: Date.now(),
+      name: newCardData.name,
+      balance: parseFloat(newCardData.balance),
+      barcodes: newCardData.barcodes,
+      expiry: newCardData.expiry,
+      reminderDays: newCardData.reminderDays,
+      photo: newCardData.photo,
+      notes: newCardData.notes
+    };
+    setCards([...cards, newCard].sort((a, b) => a.name.localeCompare(b.name)));
+    setScreen('home');
+    setNewCardData({ name: '', barcodes: [], balance: '', expiry: '', reminderDays: 'smart', photo: null, notes: '' });
+    setScanningCard(false);
+    showNotification('Card added!');
+  };
+
+  const simulateScan = (type) => {
+    const code = Math.floor(Math.random() * 1000000000000).toString();
+    if (scanMode === 'additional') {
+      setNewCardData({ ...newCardData, barcodes: [...newCardData.barcodes, { type, code }] });
+      setScanMode('barcode');
+      setScreen('add');
+    } else {
+      setNewCardData({ ...newCardData, barcodes: [{ type, code }] });
+      setScanningCard(true);
+      setScanMode('photo');
+      setScreen('scan');
+    }
+  };
+
+  const simulatePhotoCapture = () => {
+    setNewCardData({ ...newCardData, photo: 'captured' });
+    setScreen('add');
+    showNotification('Photo captured!');
+  };
+
+  const exportData = () => {
+    const dataStr = JSON.stringify(cards, null, 2);
+    const blob = new Blob([dataStr], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `giftcards-${new Date().toISOString().split('T')[0]}.json`;
+    link.click();
+    showNotification('Data exported!');
+  };
+
+  const Notification = () => notification ? (
+    <div className="fixed top-4 left-1/2 transform -translate-x-1/2 z-50">
+      <div className={`flex items-center gap-2 px-6 py-3 rounded-full shadow-lg ${
+        notification.type === 'success' ? 'bg-green-500' : 'bg-red-500'
+      } text-white`}>
+        {notification.type === 'success' ? <CheckCircle className="w-5 h-5" /> : <AlertCircle className="w-5 h-5" />}
+        <span className="font-semibold">{notification.message}</span>
+      </div>
+    </div>
+  ) : null;
+
+  if (showSettings) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-4">
+        <Notification />
+        <div className="max-w-md mx-auto">
+          <div className="flex items-center mb-6 pt-4">
+            <button onClick={() => setShowSettings(false)} className="text-gray-700">
+              <X className="w-6 h-6" />
+            </button>
+            <h2 className="text-xl font-bold text-gray-800 ml-4">Settings</h2>
+          </div>
+          <div className="bg-white rounded-2xl shadow-lg p-6 space-y-4">
+            <div>
+              <h3 className="font-bold text-gray-800 mb-3">Storage Mode</h3>
+              <div className="flex gap-3">
+                <button onClick={() => selectAccountMode('local')} className={`flex-1 p-4 rounded-xl border-2 ${accountMode === 'local' ? 'border-indigo-600 bg-indigo-50' : 'border-gray-200'}`}>
+                  <Smartphone className="w-6 h-6 mx-auto mb-2 text-indigo-600" />
+                  <p className="font-semibold text-sm">Local</p>
+                </button>
+                <button onClick={() => selectAccountMode('cloud')} className={`flex-1 p-4 rounded-xl border-2 ${accountMode === 'cloud' ? 'border-indigo-600 bg-indigo-50' : 'border-gray-200'}`}>
+                  <Cloud className="w-6 h-6 mx-auto mb-2 text-indigo-600" />
+                  <p className="font-semibold text-sm">Cloud</p>
+                </button>
+              </div>
+            </div>
+            <div className="border-t pt-4">
+              <button onClick={exportData} className="w-full flex items-center justify-between p-3 bg-gray-50 rounded-xl hover:bg-gray-100">
+                <span className="flex items-center gap-2 text-gray-700">
+                  <Download className="w-5 h-5" />
+                  Export Data
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (showAccountPrompt) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center p-4">
+        <div className="bg-white rounded-3xl shadow-2xl p-8 max-w-md w-full">
+          <div className="text-center mb-8">
+            <div className="w-20 h-20 bg-indigo-600 rounded-full mx-auto flex items-center justify-center mb-4">
+              <Wallet className="w-10 h-10 text-white" />
+            </div>
+            <h2 className="text-2xl font-bold text-gray-800 mb-2">Welcome</h2>
+            <p className="text-gray-600">Choose storage</p>
+          </div>
+          <div className="space-y-4">
+            <button onClick={() => selectAccountMode('cloud')} className="w-full bg-indigo-600 text-white p-6 rounded-2xl hover:bg-indigo-700">
+              <div className="flex items-start gap-4">
+                <Cloud className="w-8 h-8" />
+                <div className="text-left">
+                  <h3 className="font-bold text-lg">Cloud Sync</h3>
+                  <p className="text-sm text-indigo-100">Multi-device access</p>
+                </div>
+              </div>
+            </button>
+            <button onClick={() => selectAccountMode('local')} className="w-full bg-gray-100 text-gray-800 p-6 rounded-2xl hover:bg-gray-200">
+              <div className="flex items-start gap-4">
+                <Smartphone className="w-8 h-8" />
+                <div className="text-left">
+                  <h3 className="font-bold text-lg">Local Only</h3>
+                  <p className="text-sm text-gray-600">Device storage</p>
+                </div>
+              </div>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isUnlocked) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center p-4">
+        <div className="bg-white rounded-3xl shadow-2xl p-8 max-w-sm w-full text-center">
+          <div className="w-20 h-20 bg-indigo-600 rounded-full mx-auto flex items-center justify-center mb-4">
+            <Lock className="w-10 h-10 text-white" />
+          </div>
+          <h1 className="text-2xl font-bold text-gray-800 mb-2">Gift Card Wallet</h1>
+          <p className="text-gray-600 mb-6">Unlock to access</p>
+          <button onClick={unlock} className="w-full bg-indigo-600 text-white py-4 rounded-xl font-semibold hover:bg-indigo-700 flex items-center justify-center gap-2">
+            <Unlock className="w-5 h-5" />
+            Unlock
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (screen === 'scan') {
+    if (scanMode === 'photo' && scanningCard) {
+      return (
+        <div className="min-h-screen bg-gray-900 flex flex-col">
+          <Notification />
+          <div className="p-4 flex items-center justify-between">
+            <button onClick={() => setScreen('add')} className="text-white"><X className="w-6 h-6" /></button>
+            <h2 className="text-white font-semibold">Take Photo</h2>
+            <div className="w-6"></div>
+          </div>
+          <div className="flex-1 flex items-center justify-center p-8">
+            <div className="w-80 h-52 border-4 border-white rounded-2xl bg-gray-800 flex items-center justify-center">
+              <Image className="w-12 h-12 text-white opacity-50" />
+            </div>
+          </div>
+          <div className="p-6 bg-gray-800 space-y-3">
+            <button onClick={simulatePhotoCapture} className="w-full bg-indigo-600 text-white py-4 rounded-xl font-semibold">Capture</button>
+            <button onClick={() => setScreen('add')} className="w-full bg-gray-700 text-white py-3 rounded-xl font-semibold">Skip</button>
+          </div>
+        </div>
+      );
+    }
+    return (
+      <div className="min-h-screen bg-gray-900 flex flex-col">
+        <Notification />
+        <div className="p-4 flex items-center justify-between">
+          <button onClick={() => { setScreen('home'); setScanningCard(false); }} className="text-white"><X className="w-6 h-6" /></button>
+          <h2 className="text-white font-semibold">Scan Card</h2>
+          <div className="w-6"></div>
+        </div>
+        <div className="flex-1 flex items-center justify-center p-8">
+          <div className="w-72 h-48 border-4 border-white rounded-lg bg-gray-800 flex items-center justify-center">
+            <Camera className="w-12 h-12 text-white opacity-50" />
+          </div>
+        </div>
+        <div className="p-6 bg-gray-800 space-y-3">
+          <button onClick={() => simulateScan('barcode')} className="w-full bg-indigo-600 text-white py-4 rounded-xl font-semibold flex items-center justify-center gap-2">
+            <Camera className="w-5 h-5" />Scan Barcode
+          </button>
+          <button onClick={() => simulateScan('qr')} className="w-full bg-indigo-500 text-white py-4 rounded-xl font-semibold flex items-center justify-center gap-2">
+            <QrCode className="w-5 h-5" />Scan QR
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (screen === 'add' && scanningCard) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-4">
+        <Notification />
+        <div className="max-w-md mx-auto">
+          <div className="flex items-center mb-6 pt-4">
+            <button onClick={() => { setScreen('home'); setScanningCard(false); setNewCardData({ name: '', barcodes: [], balance: '', expiry: '', reminderDays: 'smart', photo: null, notes: '' }); }} className="text-gray-700">
+              <X className="w-6 h-6" />
+            </button>
+            <h2 className="text-xl font-bold text-gray-800 ml-4">Add Card</h2>
+          </div>
+          <div className="bg-white rounded-2xl shadow-lg p-6 space-y-4">
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-2">Retailer</label>
+              <select value={newCardData.name} onChange={(e) => setNewCardData({ ...newCardData, name: e.target.value })} className="w-full p-3 border-2 border-gray-200 rounded-xl focus:border-indigo-500 focus:outline-none">
+                <option value="">Choose...</option>
+                {retailers.map(r => <option key={r} value={r}>{r}</option>)}
+              </select>
+            </div>
+            <div className="bg-gray-50 p-4 rounded-xl">
+              <label className="text-sm font-semibold text-gray-700 mb-2 block">Codes</label>
+              {newCardData.barcodes.map((bc, i) => (
+                <div key={i} className="flex items-center gap-2 bg-white p-2 rounded-lg mb-2">
+                  {bc.type === 'qr' ? <QrCode className="w-4 h-4 text-indigo-600" /> : <Camera className="w-4 h-4 text-indigo-600" />}
+                  <span className="text-sm font-mono">{bc.code}</span>
+                </div>
+              ))}
+              {newCardData.barcodes.length > 0 && (
+                <button onClick={() => { setScanMode('additional'); setScreen('scan'); }} className="text-xs text-indigo-600 font-semibold">+ Add Another</button>
+              )}
+            </div>
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-2">Balance</label>
+              <input type="number" step="0.01" value={newCardData.balance} onChange={(e) => setNewCardData({ ...newCardData, balance: e.target.value })} className="w-full p-3 pl-8 border-2 border-gray-200 rounded-xl focus:border-indigo-500 focus:outline-none" placeholder="0.00" />
+            </div>
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-2">Expiry</label>
+              <input type="date" value={newCardData.expiry} onChange={(e) => setNewCardData({ ...newCardData, expiry: e.target.value })} className="w-full p-3 border-2 border-gray-200 rounded-xl focus:border-indigo-500 focus:outline-none" />
+            </div>
+            <button onClick={handleSaveCard} disabled={!newCardData.name || !newCardData.balance || !newCardData.expiry || newCardData.barcodes.length === 0} className="w-full bg-indigo-600 text-white py-4 rounded-xl font-semibold hover:bg-indigo-700 disabled:bg-gray-300 flex items-center justify-center gap-2">
+              <Save className="w-5 h-5" />Save
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (screen === 'detail' && selectedCard) {
+    const currentBarcode = selectedCard.barcodes[activeBarcodeIndex];
+    return (
+      <div className={`min-h-screen flex flex-col ${brightnessBoost ? 'bg-white' : 'bg-gradient-to-br from-blue-50 to-indigo-100'}`}>
+        <Notification />
+        <div className="p-4 flex items-center justify-between bg-white shadow-sm">
+          <button onClick={() => { setScreen('home'); setBrightnessBoost(false); }} className="text-gray-700"><X className="w-6 h-6" /></button>
+          <h2 className="text-lg font-bold text-gray-800">{selectedCard.name}</h2>
+          <div className="flex items-center gap-2">
+            <button onClick={() => setBrightnessBoost(!brightnessBoost)} className={`p-2 rounded-lg ${brightnessBoost ? 'bg-yellow-100 text-yellow-600' : 'text-gray-600'}`}>
+              <Sun className="w-5 h-5" />
+            </button>
+            <button onClick={handleDeleteCard} className="text-red-600"><Trash2 className="w-5 h-5" /></button>
+          </div>
+        </div>
+        <div className="flex-1 flex items-center justify-center p-6">
+          <div className="bg-white rounded-3xl shadow-2xl p-8 w-full max-w-md">
+            <div className="text-center mb-6">
+              <CreditCard className="w-12 h-12 text-indigo-600 mx-auto mb-4" />
+              <h3 className="text-3xl font-bold text-gray-800">{selectedCard.name}</h3>
+              {editingBalance ? (
+                <div className="flex items-center justify-center gap-2 mt-4">
+                  <input type="number" step="0.01" value={newBalance} onChange={(e) => setNewBalance(e.target.value)} className="w-32 text-2xl font-bold text-indigo-600 border-2 border-indigo-300 rounded-lg px-3 py-1 text-center" autoFocus />
+                  <button onClick={handleSaveBalance} className="text-green-600"><Save className="w-6 h-6" /></button>
+                  <button onClick={() => { setEditingBalance(false); setNewBalance(''); }} className="text-red-600"><X className="w-6 h-6" /></button>
+                </div>
+              ) : (
+                <div className="flex items-center justify-center gap-3 mt-4">
+                  <p className="text-4xl font-bold text-indigo-600">${selectedCard.balance.toFixed(2)}</p>
+                  <button onClick={() => { setEditingBalance(true); setNewBalance(selectedCard.balance.toString()); }} className="text-gray-600"><Edit2 className="w-5 h-5" /></button>
+                </div>
+              )}
+            </div>
+            <div className="bg-gray-50 rounded-2xl p-6 mb-6">
+              {selectedCard.barcodes.length > 1 && (
+                <div className="flex gap-2 mb-4 justify-center">
+                  {selectedCard.barcodes.map((bc, i) => (
+                    <button key={i} onClick={() => setActiveBarcodeIndex(i)} className={`px-4 py-2 rounded-lg text-sm font-semibold ${activeBarcodeIndex === i ? 'bg-indigo-600 text-white' : 'bg-gray-200 text-gray-600'}`}>
+                      {bc.type === 'qr' ? 'QR' : 'Barcode'}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {currentBarcode.type === 'qr' ? (
+                <div className="flex flex-col items-center">
+                  <div className="w-48 h-48 bg-white border-4 border-gray-800 flex items-center justify-center mb-3">
+                    <QrCode className="w-32 h-32 text-gray-800" />
+                  </div>
+                  <p className="text-sm text-gray-600 font-mono">{currentBarcode.code}</p>
+                </div>
+              ) : (
+                <div className="flex flex-col items-center">
+                  <div className="flex flex-col space-y-1 mb-4">
+                    {[...Array(4)].map((_, i) => (
+                      <div key={i} className="flex gap-1">
+                        {[...Array(12)].map((_, j) => (
+                          <div key={j} className={`w-1 h-12 ${j % 2 === 0 ? 'bg-gray-800' : 'bg-white'}`}></div>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                  <p className="text-sm text-gray-600 font-mono">{currentBarcode.code}</p>
+                </div>
+              )}
+            </div>
+            <div className="space-y-3 text-sm">
+              <div className="flex items-center justify-between p-3 bg-gray-50 rounded-xl">
+                <span className="text-gray-600 flex items-center gap-2"><Bell className="w-4 h-4" />Expires</span>
+                <span className="font-semibold text-gray-800">{selectedCard.expiry}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-4 pb-24">
+      <Notification />
+      <div className="max-w-md mx-auto">
+        <div className="flex items-center justify-between mb-6 pt-4">
+          <div>
+            <h1 className="text-3xl font-bold text-gray-800 flex items-center gap-2">
+              <Wallet className="w-8 h-8 text-indigo-600" />My Cards
+            </h1>
+            <p className="text-gray-600 mt-1">{cards.length} cards · ${cards.reduce((s, c) => s + c.balance, 0).toFixed(2)}</p>
+          </div>
+          <button onClick={() => setShowSettings(true)} className="text-gray-600"><Settings className="w-6 h-6" /></button>
+        </div>
+        <div className="space-y-3">
+          {cards.sort((a, b) => a.name.localeCompare(b.name)).map(card => (
+            <div key={card.id} onClick={() => handleCardClick(card)} className="bg-white rounded-2xl shadow-md p-5 cursor-pointer hover:shadow-lg">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-4">
+                  <div className="w-12 h-12 bg-indigo-100 rounded-xl flex items-center justify-center">
+                    <CreditCard className="w-6 h-6 text-indigo-600" />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-gray-800 text-lg">{card.name}</h3>
+                    <p className="text-sm text-gray-500">{card.expiry}</p>
+                  </div>
+                </div>
+                <p className="text-2xl font-bold text-indigo-600">${card.balance.toFixed(2)}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+        <button onClick={() => setScreen('scan')} className="fixed bottom-6 left-1/2 transform -translate-x-1/2 bg-indigo-600 text-white px-8 py-4 rounded-full shadow-2xl hover:bg-indigo-700 flex items-center gap-2 font-semibold">
+          <Plus className="w-6 h-6" />Add Card
+        </button>
+      </div>
+    </div>
+  );
+};
+
+export default GiftCardWallet;
